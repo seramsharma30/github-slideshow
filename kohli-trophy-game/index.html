@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Catch a Trophy, Virat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: cheeky stadium-night parody, loud but tidy.
+   IDEA: a floodlit cricket ground at the final over, trophies raining down.
+   PICTURE: the game canvas itself — a cartoon No. 18 under falling silverware.
+   COLOUR and TYPE: night navy field, India blue jersey, trophy gold accent; Anton + Inter.
+   LAYOUT: title strip, HUD, full-width stage, overlays inside the stage. */
+:root{color-scheme:dark;--bg:#081227;--panel:#0f1d3d;--ink:#f3f6ff;--mute:#9fb0d8;--gold:#ffc83d;--blue:#1f5fe0;--red:#e2352f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0%,#14306b 0%,var(--bg) 60%);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column;align-items:center}
+.wrap{width:min(100%,760px);padding:14px max(3vw,10px) 18px;display:flex;flex-direction:column;gap:10px;flex:1}
+h1{font:400 clamp(30px,6vw,46px)/1.05 Anton,Impact,sans-serif;margin:4px 0 0;letter-spacing:.5px;text-wrap:balance}
+h1 span{color:var(--gold)}
+.hud{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px}
+.stat{background:var(--panel);border:1px solid #23396e;border-radius:12px;padding:6px 12px}
+.stat b{display:block;font:400 26px/1.1 Anton,Impact,sans-serif;font-variant-numeric:tabular-nums}
+.stat small{color:var(--mute);font-size:13px}
+#caught b{color:var(--gold)}
+button{font:800 16px Inter,sans-serif;border:0;border-radius:12px;min-height:44px;padding:0 20px;cursor:pointer;color:#111;background:var(--gold)}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button.ghost{background:#1b2c55;color:var(--ink)}
+#snd{min-width:56px;padding:0 12px;background:var(--panel);color:var(--ink);border:1px solid #23396e}
+.stage{position:relative;flex:1;min-height:440px;border-radius:18px;overflow:hidden;border:2px solid #2a4687;box-shadow:0 20px 60px #0008;touch-action:none;user-select:none;-webkit-user-select:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:none}
+.ov{position:absolute;inset:0;display:grid;place-items:center;padding:20px;background:#050c1ecc;text-align:center}
+.ov[hidden]{display:none}
+.card{max-width:440px;display:flex;flex-direction:column;gap:12px;align-items:center}
+.card h2{font:400 clamp(32px,7vw,48px)/1.05 Anton,Impact,sans-serif;margin:0}
+.card p{margin:0;color:#d5def5}
+.big{font:400 96px/1 Anton,Impact,sans-serif;color:var(--gold)}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.foot{color:var(--mute);font-size:13px;text-align:center}
+#copied{color:var(--gold);font-size:14px;min-height:20px}
+@media(max-width:600px){.hud{grid-template-columns:repeat(3,minmax(0,1fr))}#snd{grid-column:1/-1}.stage{min-height:62vh}}
+@media(prefers-reduced-motion:reduce){.stage{box-shadow:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Catch a Trophy, <span>Virat</span></h1>
+  <div class="hud">
+    <div class="stat" id="caught"><b id="vCaught">0</b><small>Trophies caught</small></div>
+    <div class="stat"><b id="vClose">0</b><small>So close</small></div>
+    <div class="stat"><b id="vTime">60</b><small>Seconds left</small></div>
+    <button id="snd" aria-label="Toggle sound">Sound on</button>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="Game field"></canvas>
+    <div class="ov" id="intro">
+      <div class="card">
+        <h2>Ee sala cup... maybe?</h2>
+        <p>Trophies are falling from the sky. You have 60 seconds. Move Virat with your finger, mouse or arrow keys and catch just one.</p>
+        <p>World Cup. T20 World Cup. World Test Championship. IPL. Any of them will do.</p>
+        <button id="start">Start</button>
+      </div>
+    </div>
+    <div class="ov" id="end" hidden>
+      <div class="card">
+        <h2>Time's up</h2>
+        <div class="big" id="eScore">0</div>
+        <p>trophies caught</p>
+        <p id="eLine"></p>
+        <div class="row"><button id="again">Play again</button><button class="ghost" id="share">Copy score</button></div>
+        <div id="copied" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+  <p class="foot">Parody game. Not affiliated with Virat Kohli, the BCCI, the ICC or the IPL. Difficulty: maximum, permanently.</p>
+</div>
+<script>
+{
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),stage=document.getElementById('stage');
+const $=id=>document.getElementById(id);
+let W=0,H=0,DPR=1;
+const resize=()=>{DPR=Math.min(2,window.devicePixelRatio||1);W=stage.clientWidth;H=stage.clientHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);};
+const ro=new ResizeObserver(()=>{resize();if(!running)draw(0);});ro.observe(stage);resize();
+
+const TYPES=[
+ {k:'wc',name:'World Cup'},{k:'t20',name:'T20 World Cup'},{k:'wtc',name:'WTC Mace'},{k:'ipl',name:'IPL'}];
+const QUIPS=['Butterfingers!','Slipped!','So close!','Next year!','Not this time','Dropped!','Ee sala... no','Through the hands!','Nope','Almost!'];
+const ENDS=[
+ 'Every trophy found a way out. They always do.',
+ 'Your effort was world class. The trophies just had other plans.',
+ 'Maximum difficulty means maximum difficulty.',
+ 'Try again. Results may not vary.'];
+
+let running=false,t0=0,last=0,left=60,caught=0,close=0,spawnT=0,trophies=[],floats=[],shake=0;
+let kx=0,targetX=null,keys={},sad=0,soundOn=true,actx=null;
+const handY=()=>H-Math.max(150,H*0.3);
+const reach=()=>Math.max(46,W*0.07);
+
+function beep(f,d,type='square',v=.06){if(!soundOn)return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(f,actx.currentTime);o.frequency.exponentialRampToValueAtTime(Math.max(40,f*.4),actx.currentTime+d);g.gain.setValueAtTime(v,actx.currentTime);g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+d);o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+d);}catch(e){}}
+
+function spawn(){
+  const ty=TYPES[Math.floor(Math.random()*TYPES.length)];
+  // aim roughly at Virat to tease the player
+  const aim=Math.random()<.6?kx+(Math.random()-.5)*W*.3:40+Math.random()*(W-80);
+  trophies.push({x:Math.min(W-40,Math.max(40,aim)),y:-60,vx:(Math.random()-.5)*60,vy:120+Math.random()*80+(60-left)*3,t:ty,rot:0,vr:0,st:'fall',teased:false});
+}
+function float(x,y,txt,col){floats.push({x:Math.min(W-90,Math.max(90,x)),y,txt,col:col||'#ffc83d',life:1});}
+
+function update(dt){
+  // player movement
+  if(keys.ArrowLeft||keys.a)targetX=(targetX??kx)-900*dt;
+  if(keys.ArrowRight||keys.d)targetX=(targetX??kx)+900*dt;
+  if(targetX!==null){targetX=Math.max(40,Math.min(W-40,targetX));kx+=(targetX-kx)*Math.min(1,dt*16);}
+  spawnT-=dt;if(spawnT<=0){spawn();spawnT=Math.max(.38,1-(60-left)*.012);}
+  const hy=handY(),R=reach();
+  for(const p of trophies){
+    if(p.st==='fall'){
+      const dx=p.x-kx;
+      // as it nears the hands, it swerves away from Virat
+      if(p.y>hy-230&&Math.abs(dx)<R+90){
+        const dir=dx===0?(Math.random()<.5?-1:1):Math.sign(dx);
+        const wallBlocked=(dir<0&&p.x<70)||(dir>0&&p.x>W-70);
+        p.vx+=(wallBlocked?-dir:dir)*3200*dt;
+        if(!p.teased){p.teased=true;}
+      }
+      p.vx*=Math.pow(.6,dt);
+      // the guarantee: anything that reaches the hands pops out
+      if(p.y>hy-34&&p.y<hy+40&&Math.abs(p.x-kx)<R+26){
+        const dir=p.x<W/2?1:-1;
+        p.st='esc';p.vy=-620-Math.random()*220;p.vx=(p.x===kx?dir:Math.sign(p.x-kx))*(380+Math.random()*260);p.vr=(Math.random()<.5?-1:1)*9;
+        close++;sad=.9;shake=.25;float(kx,hy-70,QUIPS[Math.floor(Math.random()*QUIPS.length)]);beep(220,.35,'sawtooth',.07);
+      } else if(p.teased&&p.y>hy+40&&!p.counted&&Math.abs(p.x-kx)<R+140){p.counted=true;close++;float(p.x,hy-30,'By a whisker','#9fd0ff');beep(330,.2,'triangle');}
+    } else {p.vy+=1400*dt;p.rot+=p.vr*dt;}
+    p.x+=p.vx*dt;p.y+=p.vy*dt;
+    if(p.x<28){p.x=28;p.vx=Math.abs(p.vx);} if(p.x>W-28){p.x=W-28;p.vx=-Math.abs(p.vx);}
+  }
+  trophies=trophies.filter(p=>p.y<H+90);
+  for(const f of floats){f.y-=50*dt;f.life-=dt*.8;}
+  floats=floats.filter(f=>f.life>0);
+  sad=Math.max(0,sad-dt);shake=Math.max(0,shake-dt);
+  $('vClose').textContent=close;
+}
+
+/* ---------- drawing ---------- */
+function bg(t){
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#071230');g.addColorStop(.55,'#122a5e');g.addColorStop(.56,'#1d6b36');g.addColorStop(1,'#124a24');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // crowd band
+  const cy=H*.55;ctx.fillStyle='#0b1a3d';ctx.fillRect(0,cy-46,W,46);
+  for(let i=0;i<W;i+=9){const h=6+((i*37)%11);ctx.fillStyle=['#e2352f','#1f5fe0','#ffc83d','#2a3f73'][(i/9|0)%4];ctx.globalAlpha=.55;ctx.fillRect(i,cy-12-h+Math.sin(t*3+i)*1.5,6,h);}
+  ctx.globalAlpha=1;
+  // floodlights
+  for(const fx of [W*.12,W*.88]){
+    const lg=ctx.createRadialGradient(fx,40,4,fx,40,W*.45);lg.addColorStop(0,'#fff8d8cc');lg.addColorStop(.15,'#ffe9a033');lg.addColorStop(1,'#0000');
+    ctx.fillStyle=lg;ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#dfe6ff';for(let r=0;r<3;r++)for(let c=0;c<4;c++)ctx.fillRect(fx-22+c*12,26+r*10,9,7);
+    ctx.fillStyle='#2b3a63';ctx.fillRect(fx-2,58,4,cy-104);
+  }
+  // mowing stripes + pitch
+  ctx.globalAlpha=.08;ctx.fillStyle='#fff';for(let i=0;i<8;i+=2)ctx.fillRect(0,cy+i*(H-cy)/8,W,(H-cy)/8);ctx.globalAlpha=1;
+  ctx.fillStyle='#c9b27a';ctx.beginPath();ctx.moveTo(W*.46,cy+4);ctx.lineTo(W*.54,cy+4);ctx.lineTo(W*.6,H);ctx.lineTo(W*.4,H);ctx.closePath();ctx.fill();
+}
+function trophy(type,s){
+  const gold=ctx.createLinearGradient(-20*s,0,20*s,0);gold.addColorStop(0,'#b5821c');gold.addColorStop(.45,'#ffe27a');gold.addColorStop(1,'#a8761a');
+  const silv=ctx.createLinearGradient(-20*s,0,20*s,0);silv.addColorStop(0,'#8c96a8');silv.addColorStop(.45,'#ffffff');silv.addColorStop(1,'#7c8698');
+  ctx.lineWidth=3*s;ctx.lineCap='round';
+  if(type==='wc'){
+    ctx.fillStyle='#5a3418';ctx.fillRect(-15*s,22*s,30*s,12*s);
+    ctx.strokeStyle=gold;for(const o of[-1,0,1]){ctx.beginPath();ctx.moveTo(o*10*s,22*s);ctx.quadraticCurveTo(o*20*s,4*s,o*4*s,-10*s);ctx.stroke();}
+    ctx.fillStyle=gold;ctx.beginPath();ctx.arc(0,-18*s,13*s,0,7);ctx.fill();
+    ctx.strokeStyle='#8a5d10';ctx.lineWidth=1.4*s;ctx.beginPath();ctx.ellipse(0,-18*s,5*s,13*s,0,0,7);ctx.moveTo(-13*s,-18*s);ctx.lineTo(13*s,-18*s);ctx.stroke();
+  } else if(type==='t20'){
+    ctx.fillStyle='#1c2a4a';ctx.fillRect(-14*s,24*s,28*s,10*s);
+    ctx.fillStyle=silv;ctx.fillRect(-4*s,4*s,8*s,20*s);
+    ctx.strokeStyle=silv;ctx.lineWidth=5*s;ctx.beginPath();ctx.ellipse(0,-12*s,16*s,16*s,0,0,7);ctx.stroke();
+    ctx.fillStyle='#d23a3a';ctx.beginPath();ctx.arc(0,-12*s,6*s,0,7);ctx.fill();
+  } else if(type==='wtc'){
+    ctx.strokeStyle=silv;ctx.lineWidth=5*s;ctx.beginPath();ctx.moveTo(0,34*s);ctx.lineTo(0,-10*s);ctx.stroke();
+    ctx.fillStyle=gold;ctx.fillRect(-7*s,6*s,14*s,5*s);ctx.fillRect(-6*s,26*s,12*s,5*s);
+    ctx.fillStyle=silv;ctx.beginPath();ctx.arc(0,-20*s,12*s,0,7);ctx.fill();
+    ctx.strokeStyle='#6b7488';ctx.lineWidth=1.3*s;ctx.beginPath();ctx.ellipse(0,-20*s,5*s,12*s,0,0,7);ctx.stroke();
+  } else {
+    ctx.fillStyle='#3b1f63';ctx.fillRect(-15*s,24*s,30*s,10*s);
+    ctx.fillStyle=gold;ctx.fillRect(-4*s,6*s,8*s,18*s);
+    ctx.beginPath();ctx.moveTo(-20*s,6*s);ctx.arc(0,6*s,20*s,Math.PI,0);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='#9a6a12';ctx.lineWidth=1.4*s;for(let i=1;i<6;i++){const a=Math.PI+i*Math.PI/6;ctx.beginPath();ctx.moveTo(0,6*s);ctx.lineTo(Math.cos(a)*20*s,6*s+Math.sin(a)*20*s);ctx.stroke();}
+  }
+}
+function virat(x,y,t){
+  const s=Math.max(.8,Math.min(1.3,W/560));
+  ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+  ctx.fillStyle='#0006';ctx.beginPath();ctx.ellipse(0,148,46,10,0,0,7);ctx.fill();
+  const bob=Math.sin(t*10)*2;
+  // legs
+  ctx.fillStyle='#f2f4f8';ctx.fillRect(-20,82,15,62);ctx.fillRect(5,82,15,62);
+  ctx.fillStyle='#222';ctx.fillRect(-23,140,20,8);ctx.fillRect(3,140,20,8);
+  // body
+  ctx.fillStyle='#1f5fe0';ctx.beginPath();ctx.roundRect(-30,10+bob,60,78,14);ctx.fill();
+  ctx.fillStyle='#ff8a1f';ctx.fillRect(-30,20+bob,60,5);
+  ctx.fillStyle='#fff';ctx.font='400 30px Anton,Impact,sans-serif';ctx.textAlign='center';ctx.fillText('18',0,66+bob);
+  // arms: up to catch, droop when sad
+  const up=sad>0?.35:1;ctx.strokeStyle='#c98b5e';ctx.lineWidth=11;ctx.lineCap='round';
+  for(const d of[-1,1]){const hx=d*(34+16*(1-up)),hy=-34*up+40*(1-up);ctx.beginPath();ctx.moveTo(d*26,22+bob);ctx.lineTo(hx,hy+bob);ctx.stroke();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(hx,hy+bob-4,9,0,7);ctx.fill();}
+  // head
+  ctx.fillStyle='#c98b5e';ctx.beginPath();ctx.arc(0,-8+bob,21,0,7);ctx.fill();
+  ctx.fillStyle='#1d1410';ctx.beginPath();ctx.arc(0,-14+bob,21,Math.PI*1.05,Math.PI*1.95);ctx.fill();
+  ctx.beginPath();ctx.moveTo(-19,-4+bob);ctx.quadraticCurveTo(0,30+bob,19,-4+bob);ctx.quadraticCurveTo(0,10+bob,-19,-4+bob);ctx.fill();
+  ctx.fillStyle='#fff';ctx.fillRect(-10,-12+bob,6,4);ctx.fillRect(4,-12+bob,6,4);
+  ctx.fillStyle='#111';ctx.fillRect(-8,-11+bob,3,3);ctx.fillRect(6,-11+bob,3,3);
+  ctx.strokeStyle='#111';ctx.lineWidth=2.4;ctx.beginPath();
+  if(sad>0)ctx.arc(0,9+bob,6,Math.PI*1.15,Math.PI*1.85);else ctx.arc(0,3+bob,6,Math.PI*.15,Math.PI*.85);ctx.stroke();
+  ctx.restore();
+}
+function draw(t){
+  ctx.save();
+  if(shake>0)ctx.translate((Math.random()-.5)*10*shake*4,(Math.random()-.5)*6*shake*4);
+  bg(t);
+  if(!kx)kx=W/2;
+  virat(kx,handY()+34,t);
+  const ts=Math.max(.9,Math.min(1.4,W/520));
+  for(const p of trophies){
+    ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);
+    ctx.shadowColor='#ffd76a88';ctx.shadowBlur=18;trophy(p.t.k,ts);ctx.restore();
+    if(p.st==='fall'){ctx.fillStyle='#ffffffcc';ctx.font='600 12px Inter,sans-serif';ctx.textAlign='center';ctx.fillText(p.t.name,p.x,p.y+52*ts);}
+  }
+  for(const f of floats){ctx.globalAlpha=Math.max(0,f.life);ctx.fillStyle=f.col;ctx.font='400 26px Anton,Impact,sans-serif';ctx.textAlign='center';ctx.strokeStyle='#000a';ctx.lineWidth=4;ctx.strokeText(f.txt,f.x,f.y);ctx.fillText(f.txt,f.x,f.y);}
+  ctx.globalAlpha=1;ctx.restore();
+}
+
+function loop(now){
+  if(!running)return;
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  left=Math.max(0,60-(now-t0)/1000);$('vTime').textContent=Math.ceil(left);
+  update(dt);draw(now/1000);
+  if(left<=0)return finish();
+  requestAnimationFrame(loop);
+}
+function start(){
+  resize();running=true;caught=0;close=0;trophies=[];floats=[];spawnT=.3;kx=W/2;targetX=W/2;sad=0;
+  $('vCaught').textContent='0';$('vClose').textContent='0';$('intro').hidden=true;$('end').hidden=true;$('copied').textContent='';
+  beep(520,.15,'triangle');
+  t0=last=performance.now();requestAnimationFrame(loop);
+}
+function finish(){
+  running=false;$('eScore').textContent=caught;
+  $('eLine').textContent=`${close} near misses. `+ENDS[Math.floor(Math.random()*ENDS.length)];
+  $('end').hidden=false;beep(160,.6,'sawtooth',.08);
+}
+const setX=e=>{const r=stage.getBoundingClientRect();targetX=e.clientX-r.left;};
+stage.addEventListener('pointermove',e=>{if(running)setX(e);});
+stage.addEventListener('pointerdown',e=>{if(!running)return;setX(e);
+  // poking a trophy directly makes it bolt
+  const r=stage.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+  for(const p of trophies)if(p.st==='fall'&&Math.hypot(p.x-px,p.y-py)<70){p.st='esc';p.vy=-500;p.vx=(p.x<px?-1:1)*520;p.vr=8;close++;float(p.x,p.y-30,'Nope');beep(260,.25,'sawtooth');}
+});
+addEventListener('keydown',e=>{keys[e.key]=true;if(running&&e.key.startsWith('Arrow'))e.preventDefault();});
+addEventListener('keyup',e=>{keys[e.key]=false;});
+$('start').onclick=start;$('again').onclick=start;
+$('snd').onclick=()=>{soundOn=!soundOn;$('snd').textContent=soundOn?'Sound on':'Sound off';};
+$('share').onclick=async()=>{
+  const txt=`I tried to catch a trophy for Virat for 60 seconds. Trophies caught: ${caught}. Near misses: ${close}. Your turn.`;
+  try{await navigator.clipboard.writeText(txt);$('copied').textContent='Copied. Paste it anywhere.';}catch(e){$('copied').textContent=txt;}
+};
+// idle preview behind the intro
+kx=W/2;trophies=[{x:W*.3,y:H*.25,vx:0,vy:0,t:TYPES[0],rot:-.2,st:'esc'},{x:W*.72,y:H*.18,vx:0,vy:0,t:TYPES[3],rot:.25,st:'esc'}];
+draw(0);
+}
+</script>
+</body>
+</html>
